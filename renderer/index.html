@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <title>cue</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部拖拽胶囊与快捷控制栏 -->
+    <div id="toolbar">
+      <div class="drag-pill" title="按住拖动悬浮窗位置">
+        <span class="drag-dots" aria-hidden="true"></span>
+        <span class="drag-label">拖动</span>
+      </div>
+      <button class="tb-logo" id="logo-btn" title="快捷键与使用指南" aria-label="使用指南"></button>
+      <button class="tb-settings" id="tb-settings-btn" title="设置（模型密钥 / 简历 / 语音）" aria-label="设置"></button>
+      <div class="tb-divider"></div>
+      <button class="tb-hide" id="hide-btn" title="收起面板" aria-label="收起"><span class="chev"></span><span class="tb-hide-label">收起</span></button>
+      <div class="tb-divider"></div>
+      <button class="tb-passthrough" id="passthrough-btn" title="穿透下方答案面板直点底层腾讯/钉钉/飞书会议或题库 (Ctrl/Cmd+Shift+I)" aria-label="鼠标穿透"><span class="tb-pt-label">🖱️ 穿透</span></button>
+      <div class="tb-divider"></div>
+      <button class="tb-stop" id="stop-btn" title="开始语音监听" aria-label="开始监听">
+        <span class="ic"></span><span class="tb-stop-label">开始监听</span>
+      </button>
+      <div class="tb-divider"></div>
+      <div class="tb-opacity-wrap">
+        <button class="tb-opacity" id="opacity-btn" title="调节窗口透明度" aria-label="透明度" aria-expanded="false">
+          <span class="ic"></span>
+        </button>
+        <div id="opacity-popover" class="opacity-popover hidden">
+          <div class="opacity-label">悬浮窗不透明度</div>
+          <div class="opacity-row">
+            <input type="range" id="tb-opacity-slider" min="20" max="100" step="1" value="100" />
+            <span id="tb-opacity-value">100%</span>
+          </div>
+        </div>
+      </div>
+      <div class="tb-divider"></div>
+      <button class="tb-quit" id="quit-btn" title="彻底退出" aria-label="退出"></button>
+    </div>
+
+    <!-- 主悬浮面板 -->
+    <div id="panel-wrap">
+      <span id="live-dot" class="off"></span>
+      <div id="stt-status" class="stt-status stt-disconnected">语音监听未开启</div>
+      <div id="panel" class="glass no-drag">
+
+        <div id="panel-columns">
+
+          <!-- 左栏：AI 实时回答与解题流 -->
+          <div id="panel-main">
+            <div id="messages"></div>
+
+            <div id="action-row">
+              <button class="act act-primary" data-mode="say"
+                title="根据面试官最新语音提问生成【速览提纲 + 口语话术】">
+                <span class="ic"></span><span>怎么回答</span>
+                <span class="shortcut-hint" id="say-shortcut-hint"></span>
+              </button>
+              <span class="sep">•</span>
+              <button class="act act-secondary" data-mode="assist"
+                title="同时结合当前屏幕画面与近期语音对话给出最佳回答或解题方案">
+                <span class="ic"></span><span>读屏辅助</span>
+                <span class="shortcut-hint" id="assist-shortcut-hint"></span>
+              </button>
+              <span class="sep">•</span>
+              <button class="act act-secondary" data-mode="leetcode"
+                title="手动触发抓屏记录题目至后台总答卷，并立即给出对应答案与解析">
+                <span class="ic"></span><span>抓题速答</span>
+                <span class="shortcut-hint" id="leetcode-shortcut-hint"></span>
+              </button>
+              <span class="sep">•</span>
+              <button class="act" data-mode="recap" title="复盘当前面试或会话的核心要点"><span class="ic"></span><span>复盘</span></button>
+            </div>
+
+            <div id="composer">
+              <div id="input-area">
+                <div id="placeholder">输入问题追问当前屏幕或对话，或按 <span class="keycap">⌘</span><span class="keycap">H</span> 截屏快答 / <span class="keycap">⌘</span><span class="keycap">⇧</span><span class="keycap">⏎</span> 智能辅助</div>
+                <textarea id="input" rows="1" spellcheck="false"></textarea>
+              </div>
+              <div id="composer-bottom">
+                <button id="smart-toggle" class="smart-pill" title="关闭=极速模型 · 开启=深度推理模型"><span class="ic"></span><span>深度</span></button>
+                <button type="button" id="auto-answer-pill" class="smart-pill on" title="开启后：面试对话中检测到面试官提问将自动即时弹出答案与预演草稿"><span>🤖 自动答</span></button>
+                <button type="button" id="drafts-open-btn" class="history-btn" title="打开提前预演准备好的草稿库（命中提问0毫秒秒弹，也可随时一键速查）"><span>📝 预演稿</span></button>
+                <button type="button" id="exam-sheet-btn" class="history-btn" title="打开后台总答卷：查看所有已答题目与整张答卷汇总"><span>📋 答卷(<span id="exam-count-badge">0</span>)</span></button>
+                <button type="button" id="recorder-open-btn" class="history-btn" title="打开面试全程录音与问答过程档案库"><span id="rec-live-dot">🎙️</span><span id="rec-btn-label">录音</span></button>
+                <button type="button" id="preflight-open-btn" class="history-btn" title="上场前一键自检：防捕获隐身、热键冲突、模型连通性与简历草稿挂载状态"><span>🛡️ 自检</span></button>
+                <button id="history-btn" class="history-btn" title="展开/收起实时语音转写侧边栏"><span class="ic"></span><span>转写栏</span></button>
+                <button id="more-btn" class="more-btn" title="打开设置"></button>
+                <div class="spacer"></div>
+                <button id="send-btn" title="发送提问"></button>
+              </div>
+            </div>
+          </div>
+
+        </div><!-- /panel-columns -->
+      </div>
+
+      <!-- 右侧滑出：实时双声道语音转写记录栏 -->
+      <div id="transcript-sidebar" class="transcript-sidebar">
+        <div class="ts-header">
+          <span class="ts-title">实时语音转写（点击问题可单题作答）</span>
+          <button class="ts-close-btn" id="close-sidebar-btn" title="收起侧边栏">✕</button>
+        </div>
+        <div id="ts-list" class="ts-list">
+          <div class="ts-placeholder">点击顶部「开始监听」后，面试官与你的发言将实时显示在这里。</div>
+        </div>
+        <div class="ts-footer">
+          <button class="ts-clear-btn" id="clear-transcript-btn" title="清空当前转写记录">清空记录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置中心 -->
+  <div id="settings-scrim" class="hidden">
+    <div id="settings" class="glass">
+      <div class="s-head">
+        <div class="s-title">设置中心（纯本地隐私定制版）</div>
+        <button id="s-close" class="s-close">保存并关闭</button>
+      </div>
+
+      <!-- 标签栏 -->
+      <div class="s-tabs">
+        <button class="s-tab on" data-tab="keys" id="s-tab-main">🔑 模型与密钥</button>
+        <button class="s-tab" data-tab="profile">📄 简历与岗位</button>
+        <button class="s-tab" data-tab="transcription">🔉 语音与监听</button>
+        <button class="s-tab" data-tab="style">✨ 风格规则</button>
+        <button class="s-tab" data-tab="appearance">🌗 外观透明</button>
+      </div>
+
+      <!-- Tab 1: 模型与密钥（已彻底移除 publik 门禁，默认直接展开自有密钥与本地 Ollama） -->
+      <div class="s-body s-tab-pane" data-pane="keys">
+        <div id="scene-routing-card" class="exam-item-card" style="margin-bottom:10px;border-color:rgba(96,165,250,0.32);background:rgba(30,58,138,0.16);">
+          <div style="font-size:12.5px;font-weight:600;color:#bfdbfe;margin-bottom:6px;">⚡ 面试极速模型 + 🎯 做题离线 OCR 强模型（双引擎自动分流）</div>
+          <div class="s-field">
+            <span>面试极速通道</span>
+            <select id="interview-provider-select" class="s-select compact">
+              <option value="auto_fastest">自动优选最快已配密钥 (Cerebras → Groq → 主模型极速档)</option>
+              <option value="cerebras">指定 Cerebras 极速引擎 (~1850 tok/s · 首字 ~180ms)</option>
+              <option value="groq">指定 Groq LPU 极速引擎 (~1000 tok/s · 首字 ~160ms)</option>
+              <option value="follow_primary">跟随下方主模型服务商 Fast 极速档</option>
+            </select>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e2e8f0;margin-top:6px;cursor:pointer;">
+            <input type="checkbox" id="exam-ocr-enabled" checked />
+            <span>抓题时先跑<strong>本机原生离线 OCR</strong>校准字符与代码签名（零体积，且支持纯文本强模型做题）</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#e2e8f0;margin-top:4px;cursor:pointer;">
+            <input type="checkbox" id="exam-use-smart" checked />
+            <span>抓题速答 (`Ctrl/Cmd+H`) 自动切换到下方主服务商的 <strong>Smart 深度旗舰模型</strong> 保证正确率</span>
+          </label>
+        </div>
+
+        <details id="byo-section" class="byo-section" open>
+          <summary id="byo-summary"><span id="byo-title">模型服务商与密钥配置</span> <span class="s-hint" id="byo-current"></span></summary>
+          <div class="byo-body">
+            <label class="s-label">选择主模型服务商（支持云端 API 与本地离线 Ollama）</label>
+            <div class="s-seg s-seg-wrap" id="provider-seg">
+              <button data-provider="gemini">Gemini</button>
+              <button data-provider="openai">OpenAI</button>
+              <button data-provider="anthropic">Anthropic</button>
+              <button data-provider="deepseek">DeepSeek</button>
+              <button data-provider="groq">Groq</button>
+              <button data-provider="ollama">Ollama (本地)</button>
+              <button data-provider="custom">Custom (中转)</button>
+              <button data-provider="minimax">MiniMax</button>
+              <button data-provider="cerebras">Cerebras</button>
+              <button data-provider="azure">Azure AI</button>
+            </div>
+
+            <label class="s-label">API 密钥与服务地址 <span class="s-hint">仅加密/受限保存在本机 · 绝不经过任何第三方服务器</span></label>
+            <div class="s-field" data-key-for="cerebras"><span>Cerebras</span><input id="key-cerebras" type="password" placeholder="csk-..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="openai"><span>OpenAI</span><input id="key-openai" type="password" placeholder="sk-..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="anthropic"><span>Anthropic</span><input id="key-anthropic" type="password" placeholder="sk-ant-..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="gemini"><span>Gemini</span><input id="key-gemini" type="password" placeholder="AIza..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="groq"><span>Groq</span><input id="key-groq" type="password" placeholder="gsk_..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="custom"><span>Custom 密钥</span><input id="key-custom" type="password" placeholder="可选（本地免鉴权服务可留空）" autocomplete="off" /></div>
+            <div class="s-field" data-key-for="minimax"><span>MiniMax</span><input id="key-minimax" type="password" placeholder="MiniMax API Key" autocomplete="off" /></div>
+
+            <div id="minimax-region-settings" class="hidden">
+              <label class="s-label">MiniMax 区域 <span class="s-hint">国内密钥请选择 China，海外密钥选 Global</span></label>
+              <div class="s-seg" id="minimax-region-seg">
+                <button data-region="cn_zh">China (国内)</button>
+                <button data-region="global_en">Global (海外)</button>
+              </div>
+            </div>
+
+            <div id="custom-endpoint-settings" class="hidden">
+              <label class="s-label" for="base-url">自定义 OpenAI 兼容接口地址 <span class="s-hint">支持各类 API 中转网关、vLLM、LM Studio</span></label>
+              <div class="s-field"><span>Base URL</span><input id="base-url" type="url" placeholder="https://api.your-gateway.com/v1" autocomplete="off" spellcheck="false" /></div>
+              <div class="s-help">注：截屏解题请确保所填模型支持多模态视觉（如 gpt-4o、claude-sonnet、qwen2.5-vl 等）。</div>
+            </div>
+
+            <div class="s-field" data-key-for="ollama"><span>Ollama 地址</span><input id="key-ollama" type="text" placeholder="http://localhost:11434" autocomplete="off" /></div>
+            <div class="s-field" data-key-for="deepseek"><span>DeepSeek</span><input id="key-deepseek" type="password" placeholder="sk-..." autocomplete="off" /></div>
+            <div class="s-field" data-key-for="azure"><span>Azure AI</span><input id="key-azure" type="password" placeholder="Azure Key 或 Entra Token" autocomplete="off" /></div>
+
+            <div id="azure-endpoint-settings" class="hidden">
+              <label class="s-label" for="azure-endpoint">Azure Endpoint</label>
+              <div class="s-field"><span>Endpoint</span><input id="azure-endpoint" type="text" placeholder="https://host.cognitiveservices.azure.com" autocomplete="off" /></div>
+            </div>
+
+            <label class="s-label" style="margin-top:10px;">专用语音转写密钥（可选） <span class="s-hint">推荐配置阿里云百炼 ASR（国内直连低延迟）或 Deepgram 流式</span></label>
+            <div class="s-field"><span>阿里云百炼 Key</span><input id="key-dashscope" type="password" placeholder="sk-...（DASHSCOPE_API_KEY，支持 qwen-audio-3.1-asr-flash）" autocomplete="off" /></div>
+            <div class="s-field"><span>百炼接口地址</span><input id="dashscope-base-url" type="text" placeholder="https://dashscope.aliyuncs.com/api/v1（或专属 Workspace 域名）" autocomplete="off" spellcheck="false" /></div>
+            <div class="s-field"><span>百炼 ASR 模型</span><input id="dashscope-asr-model" type="text" placeholder="qwen-audio-3.1-asr-flash" autocomplete="off" spellcheck="false" /></div>
+            <div class="s-field"><span>Deepgram STT</span><input id="key-deepgram" type="password" placeholder="dg-...（海外极速流式转写，有免费额度）" autocomplete="off" /></div>
+          </div>
+        </details>
+
+        <label class="s-label" style="margin-top:10px;">模型 ID 配置 <span class="s-hint">Fast = 默认极速响应 · Smart = 开启「深度模式」时调用</span></label>
+        <div class="s-field"><span>Fast 极速模型</span><input id="model-fast" type="text" autocomplete="off" /></div>
+        <div class="s-field"><span>Smart 深度模型</span><input id="model-smart" type="text" autocomplete="off" /></div>
+
+        <div class="s-status" id="s-status"></div>
+      </div>
+
+      <!-- Tab 2: 个人简历与目标岗位上下文（面试回答自动引用） -->
+      <div class="s-body s-tab-pane hidden" data-pane="profile">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <label class="s-label" style="margin:0;">个人简历背景 <span class="s-hint">语音面试回答时自动贴合你的真实履历（纯截屏答题不会注入以防干扰）</span></label>
+          <button type="button" id="import-resume-btn" class="s-action">📂 导入 PDF / Word</button>
+        </div>
+        <textarea id="resume-text" rows="6" spellcheck="false" placeholder="粘贴你的简历全文（或点击右上角直接导入 PDF / DOCX 简历文件）..."></textarea>
+
+        <label class="s-label" style="margin-top:10px;">目标公司与岗位 JD <span class="s-hint">回答将自动突出与该岗位的契合点</span></label>
+        <textarea id="job-description" rows="4" spellcheck="false" placeholder="粘贴应聘岗位的职责要求（JD）..."></textarea>
+
+        <label class="s-label" style="margin-top:10px;">核心项目亮点 / STAR 案例 <span class="s-hint">遇到“最大挑战/冲突/难点”等行为面时优先调用</span></label>
+        <textarea id="star-stories" rows="4" spellcheck="false" placeholder="简述 1~3 个你最拿手的核心项目（背景 -> 你的关键技术动作 -> 性能或业务量化指标提升）..."></textarea>
+
+        <div class="s-field" style="margin-top:10px;"><span>期望薪资</span><input id="salary-target" type="text" placeholder="例如：35k-45k * 15薪，可结合期权综合评估" autocomplete="off" /></div>
+        <div class="s-field"><span>备选反问</span><input id="questions-to-ask" type="text" placeholder="例如：团队目前最核心的技术挑战是什么？该岗位前3个月的考核重点？" autocomplete="off" /></div>
+        <div class="s-status" id="profile-import-status"></div>
+      </div>
+
+      <!-- Tab 3: 语音与监听 -->
+      <div class="s-body s-tab-pane hidden" data-pane="transcription">
+        <label class="s-label">语音转写引擎（Speech-to-Text）</label>
+        <div class="s-seg s-seg-wrap" id="stt-provider-seg">
+          <button data-stt-provider="auto">Auto 自动优选</button>
+          <button data-stt-provider="dashscope">阿里云百炼 ASR</button>
+          <button data-stt-provider="local">Local 本地离线</button>
+          <button data-stt-provider="deepgram">Deepgram 流式</button>
+          <button data-stt-provider="openai">OpenAI</button>
+          <button data-stt-provider="groq">Groq Whisper</button>
+          <button data-stt-provider="gemini">Gemini</button>
+          <button data-stt-provider="custom">Custom</button>
+        </div>
+        <div class="s-note">Auto 自动优选顺序：Deepgram 实时流式 → OpenAI Realtime → 阿里云百炼 Qwen-Audio-ASR → Groq Whisper → Gemini。选择 Local 本地离线时语音 100% 不出本机。</div>
+
+        <div class="s-field" style="margin-top:8px;">
+          <span>识别语种</span>
+          <select id="whisper-language" class="s-select compact">
+            <option value="auto">中英混合自动识别 (推荐)</option>
+            <option value="zh">简体中文 (zh)</option>
+            <option value="en">英文面试 (en)</option>
+          </select>
+        </div>
+
+        <div class="s-field" style="margin-top:8px;">
+          <span>开启监听时同步保存面试 WAV 录音与问答档案</span>
+          <input id="record-audio-enabled" type="checkbox" checked style="width:auto;" />
+        </div>
+        <label class="s-label" style="margin-top:8px;">监听对方声音（系统回环内录） <span class="s-hint">实时转写会议/面试官的提问</span></label>
+        <div class="s-seg" id="meeting-audio-seg">
+          <button data-meeting-audio="off">关闭</button>
+          <button data-meeting-audio="on">开启</button>
+        </div>
+        <div class="s-note" id="meeting-audio-note"></div>
+
+        <div class="whisper-card">
+          <div class="whisper-runtime-row">
+            <span class="s-label">本地离线 whisper.cpp 引擎</span>
+            <span id="whisper-runtime-status" class="whisper-badge">检测中…</span>
+          </div>
+
+          <label class="s-label" for="whisper-model">本地语音模型（中文面试请勿选带 .en 后缀的纯英文模型，推荐 base / small / large-v3-turbo-q5_0）</label>
+          <select id="whisper-model" class="s-select"></select>
+          <div id="whisper-model-detail" class="s-note"></div>
+
+          <div id="whisper-progress-wrap" class="whisper-progress-wrap hidden">
+            <progress id="whisper-progress" max="100" value="0"></progress>
+            <span id="whisper-progress-label">0%</span>
+          </div>
+
+          <div class="whisper-actions">
+            <button id="whisper-download" class="s-action">下载模型</button>
+            <button id="whisper-cancel" class="s-action hidden">取消</button>
+            <button id="whisper-import" class="s-action">导入本地文件…</button>
+            <button id="whisper-delete" class="s-action danger" disabled>删除</button>
+          </div>
+
+          <div class="s-field">
+            <span>CPU 线程数</span>
+            <input id="whisper-threads" type="number" min="0" max="64" step="1" value="0" />
+          </div>
+          <div class="s-note">填 0 使用系统默认最佳线程数。源码运行首次使用本地离线模式前需执行一次 npm run prepare:whisper。</div>
+        </div>
+
+        <div class="s-status" id="whisper-status"></div>
+
+        <label class="s-label">屏幕题目/PPT 切换自动感知 <span class="s-hint">可选 · 监听开启时每隔几秒对比画面哈希，翻页稳定后自动摘要</span></label>
+        <div class="s-field"><span>开启画面变化自动追踪</span><input id="slides-enabled" type="checkbox" style="width:auto;" /></div>
+        <div class="s-field"><span>检测间隔 (毫秒)</span><input id="slides-interval" type="number" min="1500" max="15000" step="500" value="3000" /></div>
+      </div>
+
+      <!-- Tab 4: 风格规则 -->
+      <div class="s-body s-tab-pane hidden" data-pane="style">
+        <label class="s-label">额外回答风格指令 <span class="s-hint">将追加到面试与日常问答的系统提示词末尾</span></label>
+        <textarea id="ai-rules" rows="9" spellcheck="false" maxlength="2000" placeholder="例如：
+- 回答控制在 150 字以内，多用短句。
+- 技术回答优先结合高并发后端 Java / Go 场景举例。
+- 涉及前端框架对比时优先以 React 19 / TypeScript 为例。
+"></textarea>
+        <div class="s-counter"><span id="ai-rules-count">0</span> / 2000</div>
+        <div class="s-hint-block">
+          每行写一条具体要求即可。注：按 <code>Ctrl/Cmd + H</code> 触发的「截屏答题」模式为了确保题目答案与代码绝对严谨，默认不受此聊天风格影响。
+        </div>
+      </div>
+
+      <!-- Tab 5: 外观透明 -->
+      <div class="s-body s-tab-pane hidden" data-pane="appearance">
+        <label class="s-label" for="s-opacity-slider">悬浮窗不透明度 <span class="s-hint">调低可让窗口更加隐蔽通透（空白区域自动支持鼠标点击穿透）</span></label>
+        <div class="s-opacity-row">
+          <input type="range" id="s-opacity-slider" min="20" max="100" step="1" value="100" />
+          <span id="s-opacity-value">100%</span>
+        </div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span class="s-note" style="margin:0;">可随时重新查看系统权限检查与快捷键新手向导</span>
+          <button type="button" id="reopen-onboard-btn" class="s-action">📖 重新打开新手与权限引导</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 首次启动快速向导 -->
+  <div id="onboard-scrim" class="hidden">
+    <div id="onboard" class="glass">
+      <div class="ob-dots" id="ob-dots"></div>
+      <div class="ob-icon" id="ob-icon"></div>
+      <div class="ob-title" id="ob-title"></div>
+      <div class="ob-body" id="ob-body"></div>
+      <div class="ob-error hidden" id="ob-error" role="alert"></div>
+      <div class="ob-buttons" id="ob-buttons"></div>
+      <div class="ob-after hidden" id="ob-after"></div>
+      <div class="ob-actions">
+        <button id="ob-skip" class="ob-ghost">跳过</button>
+        <div class="spacer"></div>
+        <button id="ob-back" class="ob-ghost">上一步</button>
+        <button id="ob-next" class="ob-primary">下一步</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 线上测试「总答卷」管理面板 -->
+  <div id="exam-sheet-scrim" class="hidden">
+    <div id="exam-sheet-modal" class="glass">
+      <div class="s-head">
+        <div class="s-title">📋 线上测试总答卷（抓题即时速答 &amp; 自动归档成卷）</div>
+        <button type="button" id="exam-close-btn" class="s-close">关闭</button>
+      </div>
+      <div class="exam-toolbar-row">
+        <div id="exam-stats-bar" class="s-note" style="margin:0;">共记录 0 题 ｜ 已即时解答 0 ｜ 推理中 0 ｜ ⭐待复核 0</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="exam-capture-now-btn" class="s-action">🎯 抓屏新题速答</button>
+          <button type="button" id="exam-export-btn" class="s-action">📥 导出答卷 (.md)</button>
+          <button type="button" id="exam-clear-btn" class="s-action danger">清空新建</button>
+        </div>
+      </div>
+      <div id="exam-card-grid" class="exam-card-grid"></div>
+      <div id="exam-items-list" class="s-body exam-items-list"></div>
+    </div>
+  </div>
+
+  <!-- 面试全程录音与问答过程档案面板 -->
+  <div id="recorder-scrim" class="hidden">
+    <div id="recorder-modal" class="glass">
+      <div class="s-head">
+        <div class="s-title">🎙️ 面试全程录音与问答复盘档案</div>
+        <button type="button" id="recorder-close-btn" class="s-close">关闭</button>
+      </div>
+      <div class="exam-toolbar-row">
+        <div id="recorder-status-text" class="s-note" style="margin:0;">当前未在录音（点击顶栏「开始监听」自动同步保存 16kHz WAV 原声录音）</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="recorder-toggle-btn" class="s-action">🔴 手动启停录音</button>
+          <button type="button" id="recorder-folder-btn" class="s-action">📂 打开本地录音目录</button>
+        </div>
+      </div>
+      <div id="recorder-qa-list" class="s-body exam-items-list"></div>
+    </div>
+  </div>
+
+  <!-- 面试「提前预演草稿本」管理与速查面板 -->
+  <div id="drafts-scrim" class="hidden">
+    <div id="drafts-modal" class="glass">
+      <div class="s-head">
+        <div class="s-title">📝 面试提前预演草稿本（命中问题 0 毫秒秒弹）</div>
+        <button type="button" id="drafts-close-btn" class="s-close">关闭</button>
+      </div>
+      <div class="exam-toolbar-row">
+        <div id="drafts-status-bar" class="s-note" style="margin:0;">面试官提问命中触发词时将瞬间置顶弹出定稿，并作为 AI 回答基准口径</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="drafts-ai-gen-btn" class="s-action">✨ 按简历+JD一键生成草稿</button>
+          <button type="button" id="drafts-add-btn" class="s-action">➕ 新增草稿</button>
+          <button type="button" id="drafts-export-btn" class="s-action">📥 导出 (.md)</button>
+          <button type="button" id="drafts-reset-btn" class="s-action">↺ 恢复默认</button>
+        </div>
+      </div>
+      <div id="drafts-list" class="s-body exam-items-list"></div>
+    </div>
+  </div>
+
+  <!-- 上场前「实战就绪一键自检」诊断面板 -->
+  <div id="preflight-scrim" class="hidden">
+    <div id="preflight-modal" class="glass">
+      <div class="s-head">
+        <div class="s-title">🛡️ 上场前实战就绪一键自检（6 项生死线核验）</div>
+        <button type="button" id="preflight-close-btn" class="s-close">关闭</button>
+      </div>
+      <div class="exam-toolbar-row">
+        <div id="preflight-summary-text" class="s-note" style="margin:0;">正在扫描当前系统防捕获、热键冲突与模型状态…</div>
+        <button type="button" id="preflight-rerun-btn" class="s-action">🔄 重新扫描</button>
+      </div>
+      <div id="preflight-list" class="s-body exam-items-list"></div>
+    </div>
+  </div>
+
+  <script src="icons.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

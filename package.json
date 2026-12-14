@@ -1,0 +1,53 @@
+{
+  "name": "cue-private-cn",
+  "version": "0.2.21-cn.7",
+  "description": "Cross-platform anti-capture AI overlay for Windows & macOS — customized Chinese/bilingual edition with Scene-Split Dual-Engine (Ultra-Low-TTFT Live Interview Model + Native Offline OCR + Flagship Exam Model, 100% BYOK & Local Ollama, zero login gate, zero telemetry).",
+  "license": "GPL-3.0-or-later",
+  "author": "cue-custom",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/audit-fixes.test.js test/custom-verification.test.js test/exam-and-recorder.test.js test/auto-answer-and-drafts.test.js test/preflight-and-stealth-keys.test.js test/full-ui-and-pipeline-audit.test.js test/dual-engine-and-ocr.test.js test/realtime-fusion.test.js test/cleanup-and-hardcoding-audit.test.js test/answer-area-ui.test.js test/windows-support.test.js test/notes.test.js test/slides.test.js test/shortcuts.test.js test/settings-store-core.test.js test/utterance-segmenter.test.js test/wav.test.js",
+    "postinstall": "node scripts/rename-electron.js",
+    "prepare:whisper": "node scripts/prepare-whisper-runtime.js",
+    "verify:whisper-runtime": "node scripts/verify-whisper-runtime.js",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --mac zip --x64 --arm64",
+    "dist:mac": "electron-builder --mac zip --x64 --arm64",
+    "dist:mac:x64": "electron-builder --mac zip --x64",
+    "dist:mac:arm64": "electron-builder --mac zip --arm64",
+    "dist:win": "electron-builder --win",
+    "pack:win": "electron-builder --win --dir",
+    "dist:linux": "electron-builder --linux AppImage --x64",
+    "dist:linux:arm64": "electron-builder --linux AppImage --arm64"
+  },
+  "keywords": [
+    "electron",
+    "overlay",
+    "ai",
+    "assistant",
+    "windows",
+    "macos",
+    "cross-platform"
+  ],
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^26.15.3",
+    "extract-zip": "^2.0.1",
+    "resedit": "^3.0.2",
+    "tar": "^7.5.22"
+  },
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "@google/genai": "^2.12.0",
+    "blakejs": "^1.2.1",
+    "lucide-static": "^0.468.0",
+    "mammoth": "^1.8.0",
+    "openai": "^4.73.0",
+    "pdf-parse": "^1.1.1",
+    "ws": "^8.18.0"
+  }
+}
